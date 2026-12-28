@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>OSINT Map Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --bg:#050911; --card:rgba(0,20,35,.85); --card2:rgba(0,32,52,.9);
+  --ink:#e8f6ff; --muted:#7ab8cc; --line:rgba(0,212,255,.3);
+  --blue:#00f0ff; --warn:#ff3333; --orange:#ffaa00; --osd:#d8ffe0;
+  --clip:polygon(0 14px,14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{
+  margin:0; color:var(--ink); font-family:"Share Tech Mono",ui-monospace,monospace;
+  font-size:15px; line-height:1.45;
+  background:
+    radial-gradient(900px 420px at 50% -120px, rgba(0,212,255,.16), transparent 65%),
+    linear-gradient(rgba(0,212,255,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,.055) 1px, transparent 1px),
+    var(--bg);
+  background-size:auto,40px 40px,40px 40px,auto;
+  padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+}
+body::after{content:""; position:fixed; inset:0; pointer-events:none; z-index:2000;
+  background:repeating-linear-gradient(0deg, rgba(0,0,0,.13) 0 1px, transparent 1px 4px); opacity:.5}
+h1,h2,h3{font-family:Orbitron,sans-serif; color:var(--blue); letter-spacing:2px;
+  text-shadow:0 0 12px rgba(0,240,255,.55); margin:0}
+h2{font-size:15px; padding-bottom:8px; border-bottom:1px solid var(--line); margin-bottom:12px}
+button,input,select{font:inherit; color:var(--ink)}
+button{min-height:40px; cursor:pointer}
+.wrap{max-width:1440px; margin:0 auto; padding:14px 14px 28px}
+.layout{display:grid; gap:14px}
+@media(min-width:1020px){
+  .layout{grid-template-columns:minmax(0,1fr) 450px; align-items:start}
+  .mapcol{position:sticky; top:14px}
+}
+.panel{background:var(--card); border:1px solid var(--line); clip-path:var(--clip); padding:16px}
+.muted{color:var(--muted)} .small{font-size:12.5px}
+a{color:var(--blue)}
+/* search */
+.searchrow{display:flex; gap:8px; position:relative}
+.searchrow input[type=search]{flex:1; min-width:0; min-height:44px; background:rgba(0,10,20,.9);
+  border:1px solid var(--line); padding:10px 12px; outline:none}
+.searchrow input:focus{border-color:var(--blue); box-shadow:0 0 0 1px var(--blue),0 0 14px rgba(0,240,255,.35)}
+.btn{background:rgba(0,60,85,.55); border:1px solid var(--line); padding:8px 14px;
+  font-family:Orbitron,sans-serif; font-size:12px; letter-spacing:1.5px; color:var(--blue)}
+.btn:hover,.btn:focus-visible{border-color:var(--blue); box-shadow:0 0 12px rgba(0,240,255,.35)}
+.btn[aria-pressed="true"],.btn.on{background:rgba(0,150,180,.45); color:#fff; border-color:var(--blue)}
+.btn.orange{color:#1a1000; background:var(--orange); border-color:var(--orange); font-weight:700;
+  box-shadow:0 0 16px rgba(255,170,0,.4)}
+.btn.orange:hover{box-shadow:0 0 22px rgba(255,170,0,.65)}
+#results{position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:1200; display:none;
+  background:var(--card2); border:1px solid var(--blue); box-shadow:0 14px 40px rgba(0,0,0,.7)}
+#results button{display:block; width:100%; text-align:left; background:none; border:0;
+  border-bottom:1px solid rgba(0,212,255,.15); padding:10px 12px; min-height:44px}
+#results button:hover{background:rgba(0,120,160,.3)}
+#results .rname{color:var(--ink)} #results .rsub{color:var(--muted); font-size:12px; display:block}
+.chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+.chip{background:rgba(0,25,42,.85); border:1px solid var(--line); color:var(--ink);
+  padding:8px 12px; min-height:38px; font-size:13px}
+.chip b{color:var(--orange); font-weight:400}
+.chip:hover{border-color:var(--orange)}
+@media(max-width:640px){
+  .chips{display:grid; grid-template-columns:1fr 1fr}
+  .chip{font-size:12.5px; text-align:left; padding:8px 10px}
+}
+/* map */
+.mapframe{position:relative; margin-top:12px; border:1px solid var(--line);
+  box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 28px rgba(0,212,255,.18); background:#02101c}
+#map{height:52vh; min-height:360px; width:100%; background:#02101c; z-index:1}
+@media(min-width:1020px){#map{height:calc(100vh - 265px); min-height:520px}}
+.leaflet-container{font-family:"Share Tech Mono",monospace}
+.leaflet-bar a{background:rgba(0,20,35,.92); color:var(--blue); border-color:var(--line)}
+.leaflet-control-attribution{background:rgba(0,10,20,.75)!important; color:#5f93a8!important; font-size:10px!important}
+.leaflet-control-attribution a{color:#7ab8cc!important}
+.leaflet-control-scale-line{background:rgba(0,10,20,.6); color:var(--muted); border-color:var(--muted)}
+.mapchip{position:absolute; top:10px; z-index:800; background:rgba(0,12,24,.88);
+  border:1px solid var(--line); padding:5px 10px; font-size:12.5px; pointer-events:none}
+.mapchip b{color:var(--blue); font-family:Rajdhani,sans-serif; font-size:16px; letter-spacing:1px}
+#chipBefore{left:10px} #chipAfter{right:10px}
+#chipAfter b{color:var(--orange)}
+#divider{position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; z-index:810;
+  background:var(--orange); box-shadow:0 0 12px rgba(255,170,0,.8); cursor:ew-resize; touch-action:none}
+#divider .grip{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:44px; height:44px; border-radius:50%; background:rgba(20,12,0,.9);
+  border:2px solid var(--orange); color:var(--orange); display:flex; align-items:center;
+  justify-content:center; font-size:15px; letter-spacing:-2px; user-select:none}
+.pinwrap{position:relative; width:22px; height:22px}
+.pindot{position:absolute; inset:5px; border-radius:50%; background:var(--orange);
+  border:2px solid #fff2d8; box-shadow:0 0 14px rgba(255,170,0,.95)}
+.pinping{position:absolute; inset:0; border-radius:50%; border:2px solid var(--orange);
+  animation:ping 1.8s ease-out infinite}
+@keyframes ping{0%{transform:scale(.45);opacity:.95}100%{transform:scale(1.9);opacity:0}}
+@media(prefers-reduced-motion:reduce){.pinping{animation:none;opacity:.5}}
+.mapfallback{padding:28px 20px; color:var(--muted)}
+/* coord bar */
+.coordbar{display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin-top:12px;
+  background:var(--card); border:1px solid var(--line); clip-path:var(--clip); padding:12px 16px}
+.coordbar .place{font-family:Orbitron,sans-serif; font-size:13px; letter-spacing:1.5px; color:var(--ink)}
+.coordbar .coords{font-family:Rajdhani,sans-serif; font-weight:700; font-size:26px; line-height:1;
+  color:var(--blue); text-shadow:0 0 12px rgba(0,240,255,.5); letter-spacing:1px}
+.coordbar .spacer{flex:1}
+/* tabs */
+.tabs{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px}
+.tabs button{background:rgba(0,20,35,.85); border:1px solid var(--line); color:var(--muted);
+  font-family:Orbitron,sans-serif; font-size:11.5px; letter-spacing:1.5px; padding:10px 4px; min-height:46px}
+.tabs button[aria-selected="true"]{color:var(--blue); border-color:var(--blue);
+  background:rgba(0,70,100,.5); text-shadow:0 0 10px rgba(0,240,255,.6)}
+.tabpanel{margin-top:10px}
+[hidden]{display:none!important}
+/* controls */
+label{display:block; color:var(--muted); font-size:12.5px; letter-spacing:1px; margin:12px 0 5px}
+label:first-of-type{margin-top:0}
+select,input[type=date],input[type=number]{width:100%; min-height:44px; background:rgba(0,10,20,.9);
+  border:1px solid var(--line); padding:9px 10px; outline:none; color-scheme:dark}
+select:focus,input:focus{border-color:var(--blue)}
+.row2{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+.seg{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px}
+.seg button{background:rgba(0,25,42,.85); border:1px solid var(--line); color:var(--muted);
+  font-family:Orbitron,sans-serif; font-size:11px; letter-spacing:1px; padding:9px 2px; min-height:44px}
+.seg button[aria-pressed="true"]{color:#fff; background:rgba(0,120,155,.5); border-color:var(--blue)}
+input[type=range]{width:100%; height:44px; accent-color:var(--orange); background:transparent; cursor:pointer}
+.bigtime{font-family:Rajdhani,sans-serif; font-weight:700; font-size:52px; line-height:1;
+  color:var(--blue); text-shadow:0 0 16px rgba(0,240,255,.55); letter-spacing:2px}
+.readgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px}
+.readgrid .cell{background:rgba(0,12,24,.75); border:1px solid rgba(0,212,255,.2); padding:9px 10px}
+.readgrid .k{color:var(--muted); font-size:11px; letter-spacing:1px; text-transform:uppercase}
+.readgrid .v{font-family:Rajdhani,sans-serif; font-weight:700; font-size:23px; line-height:1.15; color:var(--ink)}
+.readgrid .v.hot{color:var(--orange); text-shadow:0 0 10px rgba(255,170,0,.5)}
+.readgrid .s{color:var(--muted); font-size:11.5px}
+.sentence{margin-top:14px; border:1px solid rgba(255,170,0,.45); background:rgba(40,24,0,.35);
+  padding:11px 13px; color:#ffe3ae}
+.sentence b{color:var(--orange)}
+.matchrow{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+#matchResults{margin-top:10px; display:flex; flex-wrap:wrap; gap:8px}
+#matchResults .chip b{color:var(--blue)}
+.osd{background:rgba(0,18,8,.55); border:1px solid rgba(120,255,160,.35); color:var(--osd);
+  padding:12px 14px; position:relative; overflow:hidden}
+.osd::before{content:""; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 1px, transparent 1px 3px),
+             radial-gradient(120% 120% at 50% 50%, transparent 55%, rgba(0,0,0,.55))}
+.osd>*{position:relative}
+.osd .rec{color:#ff5a5a}
+.biglink{display:block; text-align:center; text-decoration:none; margin-top:14px;
+  font-family:Orbitron,sans-serif; letter-spacing:2px; font-size:14px; padding:15px 10px;
+  color:#1a1000; background:var(--orange); border:1px solid var(--orange); font-weight:900;
+  box-shadow:0 0 18px rgba(255,170,0,.4); min-height:52px}
+.biglink:hover{box-shadow:0 0 26px rgba(255,170,0,.7)}
+.extrow{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+.extrow a{border:1px solid var(--line); padding:9px 12px; text-decoration:none; min-height:40px;
+  display:inline-flex; align-items:center; background:rgba(0,25,42,.8)}
+.extrow a:hover{border-color:var(--blue)}
+footer{margin-top:16px}
+footer ul{margin:8px 0 0; padding-left:18px; color:var(--muted)}
+footer li{margin:6px 0}
+.status{color:var(--muted); font-size:12.5px; margin-top:10px}
+.status .ok{color:#7dffb0} .status .bad{color:var(--warn)}
+:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="layout">
+  <!-- ============ MAP COLUMN ============ -->
+  <div class="mapcol">
+    <form class="searchrow" id="searchForm" autocomplete="off">
+      <input type="search" id="searchInput" placeholder="Search a place — or paste lat, lon" aria-label="Search a place or paste coordinates">
+      <button class="btn" type="submit">SEARCH</button>
+      <button class="btn" type="button" id="geoBtn" title="Use my location" aria-label="Use my location">◎</button>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+    </form>
+    <div class="chips" aria-label="Preset places">
+      <button class="chip" data-preset="0"><b>◆</b> Kualoa Ranch, Hawaiʻi</button>
+      <button class="chip" data-preset="1"><b>◆</b> Shibuya Crossing, Tokyo</button>
+      <button class="chip" data-preset="2"><b>◆</b> Empire State Building, NYC</button>
+      <button class="chip" data-preset="3"><b>◆</b> New Capital, Egypt</button>
+    </div>
+
+    <div class="mapframe">
+      <div id="map" aria-label="Satellite map. Tap to drop the pin."></div>
+      <div class="mapchip" id="chipBefore">BEFORE <b>—</b></div>
+      <div class="mapchip" id="chipAfter">AFTER <b>—</b></div>
+      <div id="divider" role="slider" aria-label="Swipe compare divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+        <div class="grip">◂▸</div>
+      </div>
+    </div>
+
+    <div class="coordbar">
+      <div>
+        <div class="place" id="placeName">KUALOA RANCH, HAWAIʻI</div>
+        <div class="coords" id="coordText">21.52083, −157.83726</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" id="copyBtn" type="button">COPY COORDS</button>
+    </div>
+    <p class="small muted" style="margin:10px 2px 0">Tap the map or drag the orange pin — Wayback imagery, sun &amp; shadow, and the live layer all follow the same spot.</p>
+  </div>
+
+  <!-- ============ PANELS COLUMN ============ -->
+  <div>
+    <div class="tabs" role="tablist" aria-label="Tools">
+      <button role="tab" id="tab-wayback" aria-controls="panel-wayback" aria-selected="true">WAYBACK</button>
+      <button role="tab" id="tab-sun" aria-controls="panel-sun" aria-selected="false">SUN + SHADOW</button>
+      <button role="tab" id="tab-live" aria-controls="panel-live" aria-selected="false">LIVE · ARGOS</button>
+    </div>
+
+    <!-- WAYBACK -->
+    <section class="panel tabpanel" id="panel-wayback" role="tabpanel" aria-labelledby="tab-wayback">
+      <h2>◈ SATELLITE TIME TRAVEL</h2>
+      <p class="small muted" style="margin:0">Esri World Imagery Wayback — the same spot, release by release back to 2014. Drag the orange divider on the map to swipe between dates.</p>
+      <div class="row2">
+        <div><label for="beforeSel">BEFORE (left)</label><select id="beforeSel"></select></div>
+        <div><label for="afterSel">AFTER (right)</label><select id="afterSel"></select></div>
+      </div>
+      <label for="swipeRange">SWIPE</label>
+      <input type="range" id="swipeRange" min="0" max="100" value="50" step="0.5" aria-label="Swipe position">
+      <label>VIEW MODE</label>
+      <div class="seg" id="modeSeg">
+        <button type="button" data-mode="compare" aria-pressed="true">SWIPE COMPARE</button>
+        <button type="button" data-mode="before" aria-pressed="false">BEFORE ONLY</button>
+        <button type="button" data-mode="after" aria-pressed="false">AFTER ONLY</button>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+        <button class="btn" id="labelsBtn" type="button" aria-pressed="true">LABELS ON</button>
+        <a class="btn" style="text-decoration:none; display:inline-flex; align-items:center" href="https://livingatlas.arcgis.com/wayback/" target="_blank" rel="noopener">OPEN ESRI WAYBACK ↗</a>
+      </div>
+      <p class="status" id="waybackStatus">Loading Wayback release list…</p>
+      <p class="small muted">Dates are basemap <em>publication</em> dates — the photo of your exact spot inside a release can be older. Watch Egypt's New Capital or Shibuya across a decade to see it work.</p>
+    </section>
+
+    <!-- SUN -->
+    <section class="panel tabpanel" id="panel-sun" role="tabpanel" aria-labelledby="tab-sun" hidden>
+      <h2>◈ SUN + SHADOW</h2>
+      <div style="display:flex; align-items:flex-end; gap:14px; flex-wrap:wrap">
+        <div class="bigtime" id="timeText">--:--</div>
+        <div style="display:flex; gap:8px; padding-bottom:6px">
+          <button class="btn" id="playBtn" type="button" aria-pressed="false">▶ PLAY DAY</button>
+          <button class="btn" id="nowBtn" type="button">NOW</button>
+        </div>
+      </div>
+      <input type="range" id="timeRange" min="0" max="1439" value="720" step="1" aria-label="Time of day">
+      <div class="row2">
+        <div><label for="dateInput">DATE</label><input type="date" id="dateInput"></div>
+        <div><label for="offsetSel">UTC OFFSET AT PIN</label><select id="offsetSel"></select></div>
+      </div>
+      <p class="small muted" style="margin:6px 0 0">Offset auto-sets from longitude when the pin moves — adjust it if the real timezone / daylight saving differs.</p>
+
+      <div class="readgrid">
+        <div class="cell"><div class="k">Sun azimuth</div><div class="v" id="rAz">—</div><div class="s" id="rAzCard">from north</div></div>
+        <div class="cell"><div class="k">Sun elevation</div><div class="v" id="rAlt">—</div><div class="s" id="rAltNote">above horizon</div></div>
+        <div class="cell"><div class="k">Shadow points</div><div class="v hot" id="rShadowDir">—</div><div class="s" id="rShadowCard">—</div></div>
+        <div class="cell"><div class="k">Sunrise</div><div class="v" id="rSunrise">—</div><div class="s" id="rDawn">dawn —</div></div>
+        <div class="cell"><div class="k">Solar noon</div><div class="v" id="rNoon">—</div><div class="s">sun highest</div></div>
+        <div class="cell"><div class="k">Sunset</div><div class="v" id="rSunset">—</div><div class="s" id="rGolden">golden hr —</div></div>
+      </div>
+
+      <div class="row2">
+        <div><label for="heightInput">OBJECT HEIGHT (m)</label><input type="number" id="heightInput" value="10" min="0.1" step="any"></div>
+        <div><label>SHADOW LENGTH</label>
+          <div style="font-family:Rajdhani,sans-serif;font-weight:700;font-size:30px;color:var(--orange);line-height:44px" id="rShadowLen">—</div></div>
+      </div>
+      <div class="sentence" id="sunSentence">—</div>
+
+      <h2 style="margin-top:22px">◈ MATCH A PHOTO'S SHADOW</h2>
+      <p class="small muted" style="margin:0">Read a shadow off a photo: which compass direction does it point, and (optionally) how long is it next to an object of known height? This scans the chosen date for times that fit.</p>
+      <div class="matchrow">
+        <div><label for="obsDir">SHADOW POINTS (° from N)</label><input type="number" id="obsDir" placeholder="e.g. 74" min="0" max="359" step="any"></div>
+        <div><label for="obsLen">SHADOW LENGTH (m, optional)</label><input type="number" id="obsLen" placeholder="e.g. 12.5" min="0" step="any"></div>
+      </div>
+      <button class="btn orange" id="matchBtn" type="button" style="margin-top:12px; width:100%">FIND MATCHING TIMES</button>
+      <div id="matchResults" aria-live="polite"></div>
+      <div class="extrow">
+        <a href="https://www.suncalc.org" target="_blank" rel="noopener">Full SunCalc tool ↗</a>
+      </div>
+      <p class="small muted">Computed on-device with standard solar math (same method as SunCalc). The orange line on the map is the shadow, drawn to scale; the dashed cyan line points back at the sun.</p>
+    </section>
+
+    <!-- LIVE / ARGOS -->
+    <section class="panel tabpanel" id="panel-live" role="tabpanel" aria-labelledby="tab-live" hidden>
+      <h2>◈ LIVE LAYER — ARGOS ATLAS</h2>
+      <div class="osd">
+        <div><span class="rec">● LIVE</span> &nbsp;PLANES · SHIPS · PUBLIC CAMERAS</div>
+        <div class="small" style="margin-top:6px">PIN <span id="osdCoords">21.52083, −157.83726</span></div>
+        <div class="small" id="osdPlace">KUALOA RANCH, HAWAIʻI</div>
+      </div>
+      <p style="margin:14px 0 0">Argos Atlas puts thousands of live aircraft, 15,000+ ships and 200,000+ public cameras on one globe — the Shibuya camera from the reel lives there. Their site blocks embedding in other pages, so it can't run inside this console; it opens in its own tab instead.</p>
+      <a class="biglink" href="https://www.argosatlas.com" target="_blank" rel="noopener">OPEN ARGOS ATLAS ↗</a>
+      <p class="small muted">Heads-up: the map needs a free account, and recording / history / alerts are paid plans — “free” has an asterisk. Copy the pin coordinates first, then search the same spot inside Argos:</p>
+      <button class="btn" id="copyBtn2" type="button" style="width:100%">COPY PIN COORDINATES</button>
+      <div class="extrow">
+        <a id="gmapsLink" href="https://www.google.com/maps/search/?api=1&query=21.52083,-157.83726" target="_blank" rel="noopener">Open pin in Google Maps ↗</a>
+        <a id="osmLink" href="https://www.openstreetmap.org/?mlat=21.52083&mlon=-157.83726#map=14/21.52083/-157.83726" target="_blank" rel="noopener">Open pin in OpenStreetMap ↗</a>
+      </div>
+    </section>
+
+    <footer class="panel">
+      <h2>◈ SOURCES — THE THREE TOOLS</h2>
+      <ul>
+        <li><a href="https://www.argosatlas.com" target="_blank" rel="noopener">Argos Atlas</a> — live planes, ships &amp; public cameras. Free account for the map; recording/history/alerts paid. Can't be embedded (their framing block), so it links out.</li>
+        <li><a href="https://www.suncalc.org" target="_blank" rel="noopener">SunCalc</a> — sun position &amp; shadows. Free, no account. The panel here computes the same math locally for your pin.</li>
+        <li><a href="https://livingatlas.arcgis.com/wayback/" target="_blank" rel="noopener">Esri World Imagery Wayback</a> — satellite archive back to 2014, free in the browser. Imagery © Esri, Maxar, Earthstar Geographics &amp; contributors.</li>
+        <li>Place search © OpenStreetMap contributors via Nominatim. Everything runs in your browser — no accounts, no tracking here.</li>
+      </ul>
+    </footer>
+  </div>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var PRESETS=[
+ {name:"Kualoa Ranch, Hawaiʻi",lat:21.52083,lon:-157.83726,zoom:14},
+ {name:"Shibuya Crossing, Tokyo",lat:35.65950,lon:139.70050,zoom:17},
+ {name:"Empire State Building, NYC",lat:40.74844,lon:-73.98566,zoom:17},
+ {name:"New Administrative Capital, Egypt",lat:30.00322,lon:31.70680,zoom:12}
+];
+var pin={lat:PRESETS[0].lat,lon:PRESETS[0].lon,name:PRESETS[0].name};
+var map=null,marker=null,shadowLine=null,sunLine=null,shadowTip=null;
+var beforeLayer=null,afterLayer=null,labelsLayer=null;
+var mode="compare",swipe=0.5,labelsOn=true;
+var versions=[]; // {id,date} newest first
+var FALLBACK=[["12718","2026-12-17"],["3692","2026-11-18"],["22252","2026-01-29"],
+ ["36557","2025-01-30"],["41468","2024-01-18"],["11475","2023-01-11"],["42663","2022-01-12"],
+ ["1049","2021-01-13"],["23001","2020-01-08"],["6036","2019-01-09"],["13161","2018-01-08"],
+ ["577","2017-01-11"],["3515","2016-01-13"],["20222","2015-01-21"],["10","2014-02-20"]];
+
+function fmtCoord(v){return v.toFixed(5).replace("-","−")}
+function coordString(){return pin.lat.toFixed(5)+", "+pin.lon.toFixed(5)}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+
+/* ---------- Sun math (standard solar algorithms, as used by SunCalc) ---------- */
+var Sun=(function(){
+ var PI=Math.PI,rad=PI/180,dayMs=864e5,J1970=2440588,J2000=2451545,e=rad*23.4397;
+ function toDays(d){return d.valueOf()/dayMs-0.5+J1970-J2000}
+ function fromJulian(j){return new Date((j+0.5-J1970)*dayMs)}
+ function ra(l,b){return Math.atan2(Math.sin(l)*Math.cos(e)-Math.tan(b)*Math.sin(e),Math.cos(l))}
+ function dec(l,b){return Math.asin(Math.sin(b)*Math.cos(e)+Math.cos(b)*Math.sin(e)*Math.sin(l))}
+ function meanAnomaly(d){return rad*(357.5291+0.98560028*d)}
+ function eclipticLon(M){return M+rad*(1.9148*Math.sin(M)+0.02*Math.sin(2*M)+0.0003*Math.sin(3*M))+rad*102.9372+PI}
+ function refraction(h){if(h<0)h=0;return 0.0002967/Math.tan(h+0.00312536/(h+0.08901179))}
+ function getPosition(date,lat,lng){
+  var lw=rad*-lng,phi=rad*lat,d=toDays(date),M=meanAnomaly(d),L=eclipticLon(M),
+      dc=dec(L,0),H=rad*(280.16+360.9856235*d)-lw-ra(L,0);
+  var az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(phi)-Math.tan(dc)*Math.cos(phi));
+  var alt=Math.asin(Math.sin(phi)*Math.sin(dc)+Math.cos(phi)*Math.cos(dc)*Math.cos(H));
+  return{azimuth:(az/rad+180+360)%360,altitude:(alt+refraction(alt))/rad};
+ }
+ var J0=0.0009;
+ function approxTransit(Ht,lw,n){return J0+(Ht+lw)/(2*PI)+n}
+ function transitJ(ds,M,L){return J2000+ds+0.0053*Math.sin(M)-0.0069*Math.sin(2*L)}
+ var T=[[-0.833,"sunrise","sunset"],[-6,"dawn","dusk"],[6,"goldenEnd","goldenStart"]];
+ function getTimes(date,lat,lng){
+  var lw=rad*-lng,phi=rad*lat,d=toDays(date),n=Math.round(d-J0-lw/(2*PI)),
+      ds=approxTransit(0,lw,n),M=meanAnomaly(ds),L=eclipticLon(M),dc=dec(L,0),
+      Jnoon=transitJ(ds,M,L),out={solarNoon:fromJulian(Jnoon)};
+  for(var i=0;i<T.length;i++){var h=T[i][0]*rad;
+   var w=Math.acos(Math.max(-1,Math.min(1,(Math.sin(h)-Math.sin(phi)*Math.sin(dc))/(Math.cos(phi)*Math.cos(dc)))));
+   var Jset=transitJ(approxTransit(w,lw,n),M,L);
+   out[T[i][1]]=fromJulian(Jnoon-(Jset-Jnoon));out[T[i][2]]=fromJulian(Jset);}
+  return out;
+ }
+ return{getPosition:getPosition,getTimes:getTimes};
+})();
+
+/* ---------- Map ---------- */
+function tileUrl(id){return "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/"+id+"/{z}/{y}/{x}"}
+var ESRI_ATTR='Imagery © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics';
+function makeLayer(id){return L.tileLayer(tileUrl(id),{maxZoom:19,maxNativeZoom:18,attribution:ESRI_ATTR})}
+
+function initMap(){
+ if(typeof L==="undefined"){
+   $("map").innerHTML='<div class="mapfallback"><strong style="color:var(--warn)">MAP LIBRARY DIDN’T LOAD</strong><br><br>The Leaflet map code comes from a CDN and couldn’t be reached. The Sun + Shadow panel below still works for the pin coordinates, and the source links in the footer open the original tools. Check your connection and reload to get the satellite map.</div>';
+   $("divider").style.display="none";
+   $("chipBefore").style.display="none";$("chipAfter").style.display="none";return;
+ }
+ map=L.map("map",{worldCopyJump:true,minZoom:3,maxZoom:19,attributionControl:true});
+ map.attributionControl.setPrefix(false);
+ map.setView([pin.lat,pin.lon],PRESETS[0].zoom);
+ map.createPane("labels");map.getPane("labels").style.zIndex=450;map.getPane("labels").style.pointerEvents="none";
+ labelsLayer=L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+   {pane:"labels",maxZoom:19,attribution:"Labels © Esri"});
+ labelsLayer.addTo(map);
+ L.control.scale({imperial:true,metric:true}).addTo(map);
+ marker=L.marker([pin.lat,pin.lon],{draggable:true,icon:L.divIcon({className:"",html:'<div class="pinwrap"><div class="pinping"></div><div class="pindot"></div></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(map);
+ marker.on("dragend",function(){var p=marker.getLatLng();setPin(p.lat,p.lng,"Dropped pin",false)});
+ map.on("click",function(ev){setPin(ev.latlng.lat,ev.latlng.lng,"Dropped pin",false)});
+ map.on("move zoom resize",updateClip);
+ applyLayers();
+}
+function applyLayers(){
+ if(!map||!versions.length)return;
+ var bId=$("beforeSel").value,aId=$("afterSel").value;
+ if(beforeLayer){map.removeLayer(beforeLayer);beforeLayer=null}
+ if(afterLayer){map.removeLayer(afterLayer);afterLayer=null}
+ if(mode==="compare"||mode==="before"){beforeLayer=makeLayer(bId);beforeLayer.addTo(map)}
+ if(mode==="compare"||mode==="after"){afterLayer=makeLayer(aId);afterLayer.addTo(map);afterLayer.bringToFront()}
+ if(labelsOn&&labelsLayer&&!map.hasLayer(labelsLayer))labelsLayer.addTo(map);
+ $("divider").style.display=(mode==="compare")?"block":"none";
+ $("chipBefore").style.display=(mode==="after")?"none":"block";
+ $("chipAfter").style.display=(mode==="before")?"none":"block";
+ var b=versions.filter(function(v){return v.id===bId})[0],a=versions.filter(function(v){return v.id===aId})[0];
+ $("chipBefore").innerHTML="BEFORE <b>"+(b?b.date:"—")+"</b>";
+ $("chipAfter").innerHTML="AFTER <b>"+(a?a.date:"—")+"</b>";
+ updateClip();
+}
+function updateClip(){
+ var frame=document.querySelector(".mapframe");
+ $("divider").style.left=(swipe*100)+"%";
+ $("divider").setAttribute("aria-valuenow",Math.round(swipe*100));
+ if(!map||mode!=="compare"||!afterLayer||!afterLayer.getContainer())return;
+ var nw=map.containerPointToLayerPoint([0,0]),se=map.containerPointToLayerPoint(map.getSize());
+ var clipX=nw.x+(se.x-nw.x)*swipe;
+ // clip the AFTER layer to the right of the divider
+ afterLayer.getContainer().style.clip="rect("+nw.y+"px,"+se.x+"px,"+se.y+"px,"+clipX+"px)";
+}
+
+/* ---------- Wayback versions ---------- */
+function populateVersions(list,note){
+ versions=list;
+ var b=$("beforeSel"),a=$("afterSel");b.innerHTML="";a.innerHTML="";
+ list.forEach(function(v){
+   var o1=document.createElement("option");o1.value=v.id;o1.textContent=v.date;b.appendChild(o1);
+   var o2=document.createElement("option");o2.value=v.id;o2.textContent=v.date;a.appendChild(o2);
+ });
+ b.value=list[list.length-1].id; a.value=list[0].id;
+ $("waybackStatus").innerHTML=note;
+ applyLayers();
+}
+function loadVersions(){
+ fetch("https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json")
+ .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+ .then(function(cfg){
+   var list=[];
+   Object.keys(cfg).forEach(function(id){
+     var m=/(\d{4}-\d{2}-\d{2})/.exec(cfg[id].itemTitle||"");
+     if(m)list.push({id:id,date:m[1]});
+   });
+   list.sort(function(x,y){return y.date<x.date?-1:1});
+   if(!list.length)throw new Error("empty");
+   populateVersions(list,'<span class="ok">●</span> '+list.length+" Wayback releases loaded · "+list[list.length-1].date+" → "+list[0].date);
+ })
+ .catch(function(){
+   populateVersions(FALLBACK.map(function(f){return{id:f[0],date:f[1]}}),
+     '<span class="bad">●</span> Live release list unreachable — using a built-in set of '+FALLBACK.length+" known releases. Tiles still load from Esri.");
+ });
+}
+function onVersionChange(changed){
+ var b=$("beforeSel"),a=$("afterSel");
+ var bd=(versions.filter(function(v){return v.id===b.value})[0]||{}).date||"";
+ var ad=(versions.filter(function(v){return v.id===a.value})[0]||{}).date||"";
+ if(bd>ad){var t=b.value;b.value=a.value;a.value=t} // keep before ≤ after
+ applyLayers();
+}
+
+/* ---------- Pin ---------- */
+function setPin(lat,lon,name,fly,zoom){
+ pin.lat=Math.max(-85,Math.min(85,lat));
+ pin.lon=((lon+540)%360)-180;
+ if(name)pin.name=name;
+ if(marker)marker.setLatLng([pin.lat,pin.lon]);
+ if(map&&fly)map.flyTo([pin.lat,pin.lon],zoom||map.getZoom(),{duration:1.2});
+ // auto UTC offset from longitude
+ var off=Math.round(pin.lon/15);
+ $("offsetSel").value=String(off);
+ updatePinReadouts();updateSun();
+}
+function updatePinReadouts(){
+ $("placeName").textContent=pin.name.toUpperCase();
+ $("coordText").textContent=fmtCoord(pin.lat)+", "+fmtCoord(pin.lon);
+ $("osdCoords").textContent=fmtCoord(pin.lat)+", "+fmtCoord(pin.lon);
+ $("osdPlace").textContent=pin.name.toUpperCase();
+ var z=map?map.getZoom():14;
+ $("gmapsLink").href="https://www.google.com/maps/search/?api=1&query="+pin.lat.toFixed(5)+","+pin.lon.toFixed(5);
+ $("osmLink").href="https://www.openstreetmap.org/?mlat="+pin.lat.toFixed(5)+"&mlon="+pin.lon.toFixed(5)+"#map="+z+"/"+pin.lat.toFixed(5)+"/"+pin.lon.toFixed(5);
+}
+
+/* ---------- Sun panel ---------- */
+function offsetHours(){return parseFloat($("offsetSel").value)}
+function chosenInstant(){
+ var d=$("dateInput").value.split("-").map(Number);
+ var mins=parseInt($("timeRange").value,10);
+ // wall-clock at pin (date + slider, in chosen offset) -> absolute instant
+ return new Date(Date.UTC(d[0],d[1]-1,d[2],0,mins)-offsetHours()*3600e3);
+}
+function fmtTime(date){
+ var x=new Date(date.getTime()+offsetHours()*3600e3);
+ var h=x.getUTCHours(),m=x.getUTCMinutes();
+ return (h<10?"0":"")+h+":"+(m<10?"0":"")+m;
+}
+function cardinal(deg){
+ var dirs=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+ return dirs[Math.round(deg/22.5)%16];
+}
+function destPoint(lat,lon,bearingDeg,distM){
+ var R=6371000,d=distM/R,br=bearingDeg*Math.PI/180,
+     p1=lat*Math.PI/180,l1=lon*Math.PI/180;
+ var p2=Math.asin(Math.sin(p1)*Math.cos(d)+Math.cos(p1)*Math.sin(d)*Math.cos(br));
+ var l2=l1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(p1),Math.cos(d)-Math.sin(p1)*Math.sin(p2));
+ return[p2*180/Math.PI,l2*180/Math.PI];
+}
+function updateSun(){
+ var mins=parseInt($("timeRange").value,10);
+ $("timeText").textContent=(Math.floor(mins/60)<10?"0":"")+Math.floor(mins/60)+":"+(mins%60<10?"0":"")+(mins%60);
+ var inst=chosenInstant();
+ var pos=Sun.getPosition(inst,pin.lat,pin.lon);
+ var times=Sun.getTimes(inst,pin.lat,pin.lon);
+ var shadowDir=(pos.azimuth+180)%360;
+ var h=parseFloat($("heightInput").value);if(!(h>0))h=10;
+ var up=pos.altitude>0;
+ var shadowLen=up?h/Math.tan(pos.altitude*Math.PI/180):null;
+ $("rAz").textContent=Math.round(pos.azimuth)+"°";
+ $("rAzCard").textContent=cardinal(pos.azimuth)+" · from north";
+ $("rAlt").textContent=pos.altitude.toFixed(1)+"°";
+ $("rAltNote").textContent=up?"above horizon":"below horizon — night";
+ $("rShadowDir").textContent=up?Math.round(shadowDir)+"°":"—";
+ $("rShadowCard").textContent=up?cardinal(shadowDir):"no shadow";
+ $("rSunrise").textContent=fmtTime(times.sunrise);
+ $("rDawn").textContent="dawn "+fmtTime(times.dawn);
+ $("rNoon").textContent=fmtTime(times.solarNoon);
+ $("rSunset").textContent=fmtTime(times.sunset);
+ $("rGolden").textContent="golden hr "+fmtTime(times.goldenStart);
+ $("rShadowLen").textContent=up?(shadowLen>=100?Math.round(shadowLen):shadowLen.toFixed(1))+" m":"—";
+ var when=$("timeText").textContent;
+ $("sunSentence").innerHTML=up
+   ? "At <b>"+when+"</b> here, a <b>"+h+" m</b> object casts a <b>"+(shadowLen>=100?Math.round(shadowLen):shadowLen.toFixed(1))+" m</b> shadow pointing <b>"+Math.round(shadowDir)+"° ("+cardinal(shadowDir)+")</b> — "+(shadowLen/h).toFixed(2)+"× its height."
+   : "At <b>"+when+"</b> the sun is <b>"+Math.abs(pos.altitude).toFixed(1)+"° below the horizon</b> here — no shadow. Sunrise "+fmtTime(times.sunrise)+", sunset "+fmtTime(times.sunset)+".";
+ drawShadow(pos,shadowDir,shadowLen);
+}
+function drawShadow(pos,shadowDir,shadowLen){
+ if(!map)return;
+ [shadowLine,sunLine,shadowTip].forEach(function(l){if(l)map.removeLayer(l)});
+ shadowLine=sunLine=shadowTip=null;
+ if(pos.altitude<=0)return;
+ var drawLen=Math.min(Math.max(shadowLen,15),2500);
+ var tip=destPoint(pin.lat,pin.lon,shadowDir,drawLen);
+ shadowLine=L.polyline([[pin.lat,pin.lon],tip],{color:"#ffaa00",weight:4,opacity:.95}).addTo(map);
+ shadowTip=L.circleMarker(tip,{radius:5,color:"#ffaa00",weight:2,fillColor:"#ffaa00",fillOpacity:.9}).addTo(map);
+ var sunTip=destPoint(pin.lat,pin.lon,pos.azimuth,Math.min(drawLen,600));
+ sunLine=L.polyline([[pin.lat,pin.lon],sunTip],{color:"#00f0ff",weight:2,opacity:.8,dashArray:"6 8"}).addTo(map);
+}
+
+/* shadow matching */
+function findMatches(){
+ var dir=parseFloat($("obsDir").value),len=parseFloat($("obsLen").value);
+ var box=$("matchResults");box.innerHTML="";
+ if(isNaN(dir)){box.innerHTML='<span class="muted small">Enter the direction the shadow points (0–359° from north) first.</span>';return}
+ dir=((dir%360)+360)%360;
+ var h=parseFloat($("heightInput").value);if(!(h>0))h=10;
+ var wantRatio=(!isNaN(len)&&len>0)?len/h:null;
+ var d=$("dateInput").value.split("-").map(Number);
+ var groups=[],cur=null;
+ for(var mins=0;mins<1440;mins++){
+   var inst=new Date(Date.UTC(d[0],d[1]-1,d[2],0,mins)-offsetHours()*3600e3);
+   var pos=Sun.getPosition(inst,pin.lat,pin.lon);
+   var ok=false,err=999;
+   if(pos.altitude>0.5){
+     var sd=(pos.azimuth+180)%360;
+     err=Math.abs(((sd-dir+540)%360)-180);
+     ok=err<1.5;
+     if(ok&&wantRatio){
+       var ratio=1/Math.tan(pos.altitude*Math.PI/180);
+       ok=Math.abs(ratio-wantRatio)/wantRatio<0.15;
+       err+=Math.abs(ratio-wantRatio)*2;
+     }
+   }
+   if(ok){if(!cur)cur={best:mins,bestErr:err,alt:pos.altitude};
+          else if(err<cur.bestErr){cur.best=mins;cur.bestErr=err;cur.alt=pos.altitude}}
+   else if(cur){groups.push(cur);cur=null}
+ }
+ if(cur)groups.push(cur);
+ if(!groups.length){
+   box.innerHTML='<span class="muted small">No time on '+esc($("dateInput").value)+' fits that shadow here. Try another date — shadow direction at a given hour shifts through the year — or check the direction reading (shadow tip away from the object, measured from north).</span>';
+   return;
+ }
+ var intro=document.createElement("div");intro.className="small muted";intro.style.width="100%";
+ intro.textContent=groups.length+" matching time"+(groups.length>1?"s":"")+" on "+$("dateInput").value+" (tap to set the clock):";
+ box.appendChild(intro);
+ groups.slice(0,8).forEach(function(g){
+   var hh=Math.floor(g.best/60),mm=g.best%60;
+   var label=(hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm;
+   var b=document.createElement("button");b.className="chip";b.type="button";
+   b.innerHTML="<b>"+label+"</b> · sun "+g.alt.toFixed(0)+"° up";
+   b.addEventListener("click",function(){$("timeRange").value=g.best;updateSun()});
+   box.appendChild(b);
+ });
+}
+
+/* ---------- Search ---------- */
+var searchTimer=null;
+function doSearch(q){
+ var box=$("results");
+ var coordMatch=/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(q);
+ if(coordMatch){
+   var la=parseFloat(coordMatch[1]),lo=parseFloat(coordMatch[2]);
+   if(Math.abs(la)<=90&&Math.abs(lo)<=180){box.style.display="none";setPin(la,lo,"Coordinates "+la.toFixed(4)+", "+lo.toFixed(4),true,14);return}
+ }
+ box.style.display="block";box.innerHTML='<button type="button" disabled>Searching…</button>';
+ fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q="+encodeURIComponent(q))
+ .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+ .then(function(res){
+   if(!res.length){box.innerHTML='<button type="button" disabled>No matches — try a nearby town or paste lat, lon.</button>';return}
+   box.innerHTML="";
+   res.forEach(function(r){
+     var b=document.createElement("button");b.type="button";b.setAttribute("role","option");
+     var parts=r.display_name.split(",");
+     b.innerHTML='<span class="rname">'+esc(parts[0])+'</span><span class="rsub">'+esc(parts.slice(1).join(",").trim())+'</span>';
+     b.addEventListener("click",function(){
+       box.style.display="none";$("searchInput").value=parts[0];
+       setPin(parseFloat(r.lat),parseFloat(r.lon),parts[0],true,15);
+     });
+     box.appendChild(b);
+   });
+ })
+ .catch(function(){box.innerHTML='<button type="button" disabled>Search unreachable right now — presets and map taps still work.</button>'});
+}
+
+/* ---------- Wire up ---------- */
+function init(){
+ // offset select
+ var sel=$("offsetSel");
+ for(var o=-12;o<=14;o+=0.5){
+   var opt=document.createElement("option");opt.value=String(o);
+   opt.textContent="UTC"+(o>=0?"+":"−")+Math.abs(o);sel.appendChild(opt);
+ }
+ // date = today (device), time = now at pin offset
+ var now=new Date();
+ $("dateInput").value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+ var off0=Math.round(pin.lon/15);
+ var minsNow=((now.getUTCHours()+off0+24)%24)*60+now.getUTCMinutes();
+ $("timeRange").value=minsNow;
+
+ initMap();
+ loadVersions();
+ setPin(pin.lat,pin.lon,pin.name,false);
+
+ // tabs
+ ["wayback","sun","live"].forEach(function(t){
+   $("tab-"+t).addEventListener("click",function(){
+     ["wayback","sun","live"].forEach(function(x){
+       $("tab-"+x).setAttribute("aria-selected",x===t?"true":"false");
+       $("panel-"+x).hidden=x!==t;
+     });
+     if(map)setTimeout(function(){map.invalidateSize();updateClip()},60);
+   });
+ });
+ // presets
+ document.querySelectorAll("[data-preset]").forEach(function(b){
+   b.addEventListener("click",function(){
+     var p=PRESETS[parseInt(b.getAttribute("data-preset"),10)];
+     $("searchInput").value="";
+     setPin(p.lat,p.lon,p.name,true,p.zoom);
+   });
+ });
+ // search
+ $("searchForm").addEventListener("submit",function(ev){
+   ev.preventDefault();var q=$("searchInput").value.trim();if(q)doSearch(q);
+ });
+ $("searchInput").addEventListener("input",function(){
+   clearTimeout(searchTimer);var q=$("searchInput").value.trim();
+   if(q.length<3){$("results").style.display="none";return}
+   searchTimer=setTimeout(function(){doSearch(q)},550);
+ });
+ document.addEventListener("click",function(ev){
+   if(!ev.target.closest(".searchrow"))$("results").style.display="none";
+ });
+ $("geoBtn").addEventListener("click",function(){
+   if(!navigator.geolocation){$("searchInput").placeholder="Geolocation not available here";return}
+   $("geoBtn").textContent="…";
+   navigator.geolocation.getCurrentPosition(function(p){
+     $("geoBtn").textContent="◎";
+     setPin(p.coords.latitude,p.coords.longitude,"My location",true,15);
+   },function(){
+     $("geoBtn").textContent="◎";
+     $("searchInput").value="";$("searchInput").placeholder="Location denied — search or tap the map";
+   },{timeout:10000});
+ });
+ // copy
+ function copyCoords(btn){
+   var txt=coordString(),old=btn.textContent;
+   function done(){btn.textContent="COPIED ✓";setTimeout(function(){btn.textContent=old},1600)}
+   if(navigator.clipboard&&navigator.clipboard.writeText){
+     navigator.clipboard.writeText(txt).then(done).catch(function(){fallback()});
+   }else fallback();
+   function fallback(){
+     var ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);
+     ta.select();try{document.execCommand("copy");done()}catch(e){btn.textContent=txt}
+     document.body.removeChild(ta);
+   }
+ }
+ $("copyBtn").addEventListener("click",function(){copyCoords($("copyBtn"))});
+ $("copyBtn2").addEventListener("click",function(){copyCoords($("copyBtn2"))});
+ // wayback controls
+ $("beforeSel").addEventListener("change",onVersionChange);
+ $("afterSel").addEventListener("change",onVersionChange);
+ $("swipeRange").addEventListener("input",function(){swipe=parseFloat($("swipeRange").value)/100;updateClip()});
+ document.querySelectorAll("#modeSeg button").forEach(function(b){
+   b.addEventListener("click",function(){
+     mode=b.getAttribute("data-mode");
+     document.querySelectorAll("#modeSeg button").forEach(function(x){
+       x.setAttribute("aria-pressed",x===b?"true":"false")});
+     applyLayers();
+   });
+ });
+ $("labelsBtn").addEventListener("click",function(){
+   labelsOn=!labelsOn;
+   $("labelsBtn").textContent=labelsOn?"LABELS ON":"LABELS OFF";
+   $("labelsBtn").setAttribute("aria-pressed",labelsOn?"true":"false");
+   if(map&&labelsLayer){if(labelsOn)labelsLayer.addTo(map);else map.removeLayer(labelsLayer)}
+ });
+ // divider drag + keys
+ var divider=$("divider"),dragging=false;
+ function dividerTo(clientX){
+   var r=document.querySelector(".mapframe").getBoundingClientRect();
+   swipe=Math.max(0.02,Math.min(0.98,(clientX-r.left)/r.width));
+   $("swipeRange").value=swipe*100;updateClip();
+ }
+ divider.addEventListener("pointerdown",function(ev){dragging=true;divider.setPointerCapture(ev.pointerId);dividerTo(ev.clientX);ev.preventDefault()});
+ divider.addEventListener("pointermove",function(ev){if(dragging)dividerTo(ev.clientX)});
+ divider.addEventListener("pointerup",function(){dragging=false});
+ divider.addEventListener("keydown",function(ev){
+   if(ev.key==="ArrowLeft"||ev.key==="ArrowRight"){
+     swipe=Math.max(0.02,Math.min(0.98,swipe+(ev.key==="ArrowRight"?0.04:-0.04)));
+     $("swipeRange").value=swipe*100;updateClip();ev.preventDefault();
+   }
+ });
+ // sun controls
+ ["timeRange","dateInput","offsetSel","heightInput"].forEach(function(id){
+   $(id).addEventListener("input",updateSun);
+   $(id).addEventListener("change",updateSun);
+ });
+ $("nowBtn").addEventListener("click",function(){
+   var n=new Date();
+   $("dateInput").value=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
+   $("timeRange").value=((n.getUTCHours()+offsetHours()+24)%24)*60+n.getUTCMinutes();
+   updateSun();
+ });
+ var playing=null;
+ $("playBtn").addEventListener("click",function(){
+   if(playing){clearInterval(playing);playing=null;
+     $("playBtn").textContent="▶ PLAY DAY";$("playBtn").setAttribute("aria-pressed","false");return}
+   $("playBtn").textContent="❚❚ PAUSE";$("playBtn").setAttribute("aria-pressed","true");
+   playing=setInterval(function(){
+     var v=(parseInt($("timeRange").value,10)+3)%1440;
+     $("timeRange").value=v;updateSun();
+   },50);
+ });
+ $("matchBtn").addEventListener("click",findMatches);
+ window.addEventListener("resize",function(){if(map){map.invalidateSize();updateClip()}});
+}
+document.addEventListener("DOMContentLoaded",init);
+</script>
+</body>
+</html>
