@@ -1,6 +1,6 @@
 # OSINT Map Tool
 
-![OSINT Map Tool](assets/cover.svg)
+![OSINT Map Tool](assets/cover.jpg)
 
 
 One map, one pin, three OSINT tools:
