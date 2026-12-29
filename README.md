@@ -1,5 +1,8 @@
 # OSINT Map Tool
 
+![OSINT Map Tool](assets/cover.svg)
+
+
 One map, one pin, three OSINT tools:
 
 - **Esri World Imagery Wayback** satellite imagery (2014 to now) with before/after swipe comparison
